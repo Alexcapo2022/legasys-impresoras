@@ -4,6 +4,7 @@ using Legasys.PrintBridge.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Legasys.PrintBridge;
@@ -20,6 +21,7 @@ internal static class Program
             Args = args,
             ContentRootPath = AppContext.BaseDirectory,
         });
+        builder.Logging.AddProvider(new DailyFileLoggerProvider());
         var defaults = builder.Configuration
             .GetSection(PrintAgentOptions.SectionName)
             .Get<PrintAgentOptions>() ?? new PrintAgentOptions();
@@ -59,8 +61,16 @@ internal static class Program
         builder.Services.AddHostedService<PrintWorker>();
 
         using var host = builder.Build();
+        var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Legasys.PrintBridge");
+        logger.LogInformation(
+            "Agente iniciando. Versión {Version}; equipo {MachineName}; servidor {BaseUrl}; impresora {PrinterName}",
+            PrintAgentApiClient.Version,
+            Environment.MachineName,
+            options.BaseUrl,
+            string.IsNullOrWhiteSpace(options.PrinterName) ? "Predeterminada de Windows" : options.PrinterName);
         await host.StartAsync();
         Application.Run(host.Services.GetRequiredService<TrayApplicationContext>());
         await host.StopAsync(TimeSpan.FromSeconds(10));
+        logger.LogInformation("Agente detenido normalmente");
     }
 }

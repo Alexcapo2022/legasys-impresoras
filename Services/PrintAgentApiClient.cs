@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using Legasys.PrintBridge.Config;
 using Legasys.PrintBridge.Models;
@@ -35,6 +36,7 @@ public sealed class PrintAgentApiClient
             _options.EnrollmentCode,
             Environment.MachineName,
             ResolveMacAddress(),
+            ResolveLocalIpAddress(),
             ResolvePrinterName(),
             Version), cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
@@ -47,6 +49,7 @@ public sealed class PrintAgentApiClient
         request.Content = JsonContent.Create(new HeartbeatRequest(
             Environment.MachineName,
             ResolveMacAddress(),
+            ResolveLocalIpAddress(),
             ResolvePrinterName(),
             Version));
         using var response = await _http.SendAsync(request, cancellationToken);
@@ -109,6 +112,33 @@ public sealed class PrintAgentApiClient
             return bytes is { Length: 6 }
                 ? string.Join(":", bytes.Select(value => value.ToString("X2")))
                 : null;
+        }
+        catch (NetworkInformationException)
+        {
+            return null;
+        }
+    }
+
+    public static string? ResolveLocalIpAddress()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(item => item.OperationalStatus == OperationalStatus.Up
+                    && item.NetworkInterfaceType is not NetworkInterfaceType.Loopback
+                    && item.NetworkInterfaceType is not NetworkInterfaceType.Tunnel)
+                .OrderBy(item => item.GetIPProperties().GatewayAddresses.Any(gateway =>
+                    gateway.Address.AddressFamily == AddressFamily.InterNetwork
+                    && !gateway.Address.Equals(System.Net.IPAddress.Any)) ? 0 : 1)
+                .ThenBy(item => item.NetworkInterfaceType == NetworkInterfaceType.Ethernet ? 0 : 1)
+                .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+                .SelectMany(item => item.GetIPProperties().UnicastAddresses)
+                .Select(item => item.Address)
+                .Where(address => address.AddressFamily == AddressFamily.InterNetwork
+                    && !System.Net.IPAddress.IsLoopback(address)
+                    && !address.ToString().StartsWith("169.254.", StringComparison.Ordinal))
+                .Select(address => address.ToString())
+                .FirstOrDefault();
         }
         catch (NetworkInformationException)
         {

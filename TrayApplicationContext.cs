@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Legasys.PrintBridge.Config;
 using Legasys.PrintBridge.Forms;
 using Legasys.PrintBridge.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Legasys.PrintBridge;
@@ -15,6 +16,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly PrintAgentOptions _options;
     private readonly UserSettingsStore _settings;
     private readonly CredentialStore _credentials;
+    private readonly ILogger<TrayApplicationContext> _logger;
     private readonly System.Windows.Forms.Timer _statusTimer;
     private string _lastStatus = string.Empty;
     private bool _connectedNotificationShown;
@@ -23,12 +25,14 @@ public sealed class TrayApplicationContext : ApplicationContext
         AgentStatus status,
         IOptions<PrintAgentOptions> options,
         UserSettingsStore settings,
-        CredentialStore credentials)
+        CredentialStore credentials,
+        ILogger<TrayApplicationContext> logger)
     {
         _status = status;
         _options = options.Value;
         _settings = settings;
         _credentials = credentials;
+        _logger = logger;
         _statusItem = new ToolStripMenuItem("Iniciando…") { Enabled = false };
 
         var menu = new ContextMenuStrip
@@ -41,6 +45,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add("Configurar agente…", null, (_, _) => OpenSettings());
         menu.Items.Add("Imprimir prueba", null, (_, _) => PrintTest());
         menu.Items.Add("Abrir datos locales", null, (_, _) => OpenDataDirectory());
+        menu.Items.Add("Abrir registros", null, (_, _) => OpenLogsDirectory());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Salir", null, (_, _) => ExitThread());
         menu.Opening += (_, _) => _statusItem.Text = _status.Text;
@@ -131,10 +136,12 @@ public sealed class TrayApplicationContext : ApplicationContext
                 options.PaperSizeName,
                 options.PaperWidthMillimeters,
                 options.PaperHeightMillimeters);
+            _logger.LogInformation("Impresión de prueba enviada a {PrinterName}", printer);
             _icon.ShowBalloonTip(2200, "Prueba enviada", $"Impresora: {printer}", ToolTipIcon.Info);
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Falló la impresión de prueba");
             _icon.ShowBalloonTip(3200, "No se pudo imprimir la prueba", ex.Message, ToolTipIcon.Error);
         }
     }
@@ -151,6 +158,13 @@ public sealed class TrayApplicationContext : ApplicationContext
         var directory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Legasys", "PrintBridge");
+        Directory.CreateDirectory(directory);
+        Process.Start(new ProcessStartInfo("explorer.exe", directory) { UseShellExecute = true });
+    }
+
+    private static void OpenLogsDirectory()
+    {
+        var directory = DailyFileLoggerProvider.ResolveLogsDirectory();
         Directory.CreateDirectory(directory);
         Process.Start(new ProcessStartInfo("explorer.exe", directory) { UseShellExecute = true });
     }

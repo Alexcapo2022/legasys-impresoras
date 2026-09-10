@@ -17,6 +17,8 @@ public sealed class PrintWorker : BackgroundService
     private readonly AgentStatus _status;
     private readonly ILogger<PrintWorker> _logger;
     private DateTimeOffset _lastHeartbeat = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastCycleErrorLoggedAt = DateTimeOffset.MinValue;
+    private string? _lastCycleErrorSignature;
 
     public PrintWorker(PrintAgentApiClient api, CredentialStore credentials, JobLedger ledger,
         PdfPrintService printer, IOptions<PrintAgentOptions> options, UserSettingsStore settings,
@@ -46,6 +48,7 @@ public sealed class PrintWorker : BackgroundService
                 }
 
                 var job = await _api.NextAsync(stoppingToken);
+                _lastCycleErrorSignature = null;
                 if (job is null)
                 {
                     _status.Set($"Conectado · {_api.ResolvePrinterName()}");
@@ -59,7 +62,7 @@ public sealed class PrintWorker : BackgroundService
             catch (Exception ex)
             {
                 _status.Set("Sin conexión · reintentando");
-                _logger.LogError(ex, "Error del ciclo de impresión");
+                LogCycleError(ex);
             }
 
             await Task.Delay(TimeSpan.FromSeconds(Math.Max(2, _options.PollIntervalSeconds)), stoppingToken);
@@ -73,10 +76,16 @@ public sealed class PrintWorker : BackgroundService
             throw new InvalidOperationException("Configure PrintAgent:EnrollmentCode antes del primer inicio.");
 
         _status.Set("Enlazando con Legasys…");
+        _logger.LogInformation("Iniciando vinculación del equipo {MachineName}", Environment.MachineName);
         var enrollment = await _api.EnrollAsync(cancellationToken);
         _credentials.SaveToken(enrollment.Token);
         _settings.ClearEnrollmentCode(_options);
         _status.Set($"Enlazado · {enrollment.AgentName}");
+        _logger.LogInformation(
+            "Equipo vinculado. Agente {AgentName}; dispositivo {DeviceId}; notaría {CoComp}",
+            enrollment.AgentName,
+            enrollment.DeviceId,
+            enrollment.CoComp);
     }
 
     private async Task ProcessAsync(PrintJob job, CancellationToken cancellationToken)
@@ -84,16 +93,33 @@ public sealed class PrintWorker : BackgroundService
         try
         {
             _status.Set($"Imprimiendo ticket {job.Ticket}…");
+            _logger.LogInformation(
+                "Trabajo recibido. Ticket {Ticket}; trabajo {JobId}; intento {AttemptId}; impresora {PrinterName}",
+                job.Ticket,
+                job.Id,
+                job.AttemptId,
+                _api.ResolvePrinterName());
             if (_ledger.WasPrinted(job.Id))
             {
+                _logger.LogWarning(
+                    "El trabajo {JobId} ya figura impreso localmente; se confirmará sin volver a imprimir",
+                    job.Id);
                 await _api.ReportAsync(job, true, null, cancellationToken);
+                _logger.LogInformation("Confirmación recuperada para el trabajo {JobId}", job.Id);
                 return;
             }
 
             var document = await _api.DownloadAsync(job, cancellationToken);
+            _logger.LogInformation(
+                "PDF descargado. Trabajo {JobId}; bytes {Bytes}; SHA-256 {Sha256}",
+                job.Id,
+                document.Bytes.Length,
+                document.Sha256);
             _printer.Print(document.Bytes, _api.ResolvePrinterName());
+            _logger.LogInformation("Trabajo {JobId} enviado al spooler de Windows", job.Id);
             _ledger.MarkPrinted(job.Id, document.Sha256);
             await _api.ReportAsync(job, true, null, cancellationToken);
+            _logger.LogInformation("Trabajo {JobId} confirmado como impreso en Legasys", job.Id);
             _status.Set($"Ticket {job.Ticket} impreso");
         }
         catch (Exception ex)
@@ -103,5 +129,20 @@ public sealed class PrintWorker : BackgroundService
             try { await _api.ReportAsync(job, false, ex.Message, cancellationToken); }
             catch (Exception reportError) { _logger.LogError(reportError, "No se pudo reportar el error del trabajo {JobId}", job.Id); }
         }
+    }
+
+    private void LogCycleError(Exception exception)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var signature = $"{exception.GetType().FullName}|{exception.Message}";
+        if (string.Equals(signature, _lastCycleErrorSignature, StringComparison.Ordinal)
+            && now - _lastCycleErrorLoggedAt < TimeSpan.FromMinutes(1))
+        {
+            return;
+        }
+
+        _lastCycleErrorSignature = signature;
+        _lastCycleErrorLoggedAt = now;
+        _logger.LogError(exception, "Error del ciclo de impresión; se reintentará automáticamente");
     }
 }

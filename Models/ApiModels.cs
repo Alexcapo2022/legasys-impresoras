@@ -6,6 +6,7 @@ public sealed record EnrollmentRequest(
     [property: JsonPropertyName("enrollment_code")] string EnrollmentCode,
     [property: JsonPropertyName("machine_name")] string MachineName,
     [property: JsonPropertyName("mac_address")] string? MacAddress,
+    [property: JsonPropertyName("local_ip_address")] string? LocalIpAddress,
     [property: JsonPropertyName("printer_name")] string PrinterName,
     [property: JsonPropertyName("version")] string Version);
 
@@ -18,6 +19,7 @@ public sealed record EnrollmentResponse(
 public sealed record HeartbeatRequest(
     [property: JsonPropertyName("machine_name")] string MachineName,
     [property: JsonPropertyName("mac_address")] string? MacAddress,
+    [property: JsonPropertyName("local_ip_address")] string? LocalIpAddress,
     [property: JsonPropertyName("printer_name")] string PrinterName,
     [property: JsonPropertyName("version")] string Version);
 

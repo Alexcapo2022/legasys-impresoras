@@ -19,11 +19,13 @@ un código nuevo antes de reemplazar la vinculación existente. También se soli
 esta revinculación una sola vez al actualizar desde una versión que aún no guardaba
 `settings.json`.
 
-La configuración se guarda en `%LOCALAPPDATA%\Legasys\PrintBridge\settings.json`. Para una POS-80, el tamaño del driver puede aparecer como `Thermal Paper(80 x 297)`. El menú de la bandeja permite volver a configurar e imprimir una prueba sin editar archivos JSON.
+La configuración se guarda en `%LOCALAPPDATA%\Legasys\PrintBridge\settings.json`. Para una POS-80, el tamaño del driver puede aparecer como `Thermal Paper(80 x 297)`. El menú de la bandeja permite volver a configurar, imprimir una prueba y abrir los registros sin editar archivos JSON.
 
 El token recibido se guarda cifrado con DPAPI en `%LOCALAPPDATA%\Legasys\PrintBridge`. El servidor conserva únicamente su SHA-256. El código de enrolamiento queda inutilizado después del primer enlace.
 
-Desde la versión 1.1 el agente reporta la MAC principal de una interfaz activa, el nombre del equipo, la impresora y la versión para mostrarlos en el mantenimiento. La MAC es trazabilidad informativa y no se usa como autenticación.
+Desde la versión 1.2 el agente reporta la MAC principal, la IP interna de una interfaz activa, el nombre del equipo, la impresora y la versión para mostrarlos en el mantenimiento. El servidor registra además la IP pública observada en la conexión HTTPS. La MAC y las IP son trazabilidad informativa y no se usan como autenticación.
+
+Desde la versión 1.3 el agente escribe trazabilidad técnica en `%LOCALAPPDATA%\Legasys\PrintBridge\logs`. Registra inicio, vinculación, trabajo e intento recibido, descarga, envío al spooler, confirmación y excepciones, sin guardar token ni código de vinculación. Cada archivo admite hasta 10 MB, conserva un segmento anterior del día y elimina registros con más de 14 días.
 
 `appsettings.json` contiene solamente valores base para desarrollo. No debe almacenar códigos de enrolamiento ni tokens de equipos.
 
