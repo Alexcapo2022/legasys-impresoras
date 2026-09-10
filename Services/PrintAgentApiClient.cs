@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using Legasys.PrintBridge.Config;
 using Legasys.PrintBridge.Models;
@@ -33,6 +34,7 @@ public sealed class PrintAgentApiClient
         var response = await _http.PostAsJsonAsync("api/v1/print-agent/enroll", new EnrollmentRequest(
             _options.EnrollmentCode,
             Environment.MachineName,
+            ResolveMacAddress(),
             ResolvePrinterName(),
             Version), cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
@@ -42,7 +44,11 @@ public sealed class PrintAgentApiClient
     public async Task HeartbeatAsync(CancellationToken cancellationToken)
     {
         using var request = Authorized(HttpMethod.Post, "api/v1/print-agent/heartbeat");
-        request.Content = JsonContent.Create(new HeartbeatRequest(Environment.MachineName, ResolvePrinterName(), Version));
+        request.Content = JsonContent.Create(new HeartbeatRequest(
+            Environment.MachineName,
+            ResolveMacAddress(),
+            ResolvePrinterName(),
+            Version));
         using var response = await _http.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
     }
@@ -85,6 +91,30 @@ public sealed class PrintAgentApiClient
     public string ResolvePrinterName() => string.IsNullOrWhiteSpace(_options.PrinterName)
         ? new System.Drawing.Printing.PrinterSettings().PrinterName
         : _options.PrinterName;
+
+    public static string? ResolveMacAddress()
+    {
+        try
+        {
+            var adapter = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(item => item.OperationalStatus == OperationalStatus.Up
+                    && item.NetworkInterfaceType is not NetworkInterfaceType.Loopback
+                    && item.NetworkInterfaceType is not NetworkInterfaceType.Tunnel
+                    && item.GetPhysicalAddress().GetAddressBytes().Length == 6)
+                .OrderBy(item => item.NetworkInterfaceType == NetworkInterfaceType.Ethernet ? 0 : 1)
+                .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            var bytes = adapter?.GetPhysicalAddress().GetAddressBytes();
+
+            return bytes is { Length: 6 }
+                ? string.Join(":", bytes.Select(value => value.ToString("X2")))
+                : null;
+        }
+        catch (NetworkInformationException)
+        {
+            return null;
+        }
+    }
 
     private HttpRequestMessage Authorized(HttpMethod method, string uri)
     {

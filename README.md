@@ -4,12 +4,7 @@ Agente gratuito de impresión directa para la carátula de Operaciones. Corre en
 
 ## Preparación del servidor
 
-```bash
-php artisan migrate
-php artisan print-agent:enroll CO_COMP CO_USUA --name="Caja principal"
-```
-
-El comando entrega un código de un solo uso válido durante 20 minutos.
+Ejecutar una sola vez el bloque `LEGASYS PRINT BRIDGE` de `legasys.sql`. En producción no se usa `php artisan migrate` para esta integración. El código de un solo uso se genera desde el mantenimiento web y es válido durante 20 minutos.
 
 ## Primera configuración del equipo
 
@@ -27,6 +22,8 @@ esta revinculación una sola vez al actualizar desde una versión que aún no gu
 La configuración se guarda en `%LOCALAPPDATA%\Legasys\PrintBridge\settings.json`. Para una POS-80, el tamaño del driver puede aparecer como `Thermal Paper(80 x 297)`. El menú de la bandeja permite volver a configurar e imprimir una prueba sin editar archivos JSON.
 
 El token recibido se guarda cifrado con DPAPI en `%LOCALAPPDATA%\Legasys\PrintBridge`. El servidor conserva únicamente su SHA-256. El código de enrolamiento queda inutilizado después del primer enlace.
+
+Desde la versión 1.1 el agente reporta la MAC principal de una interfaz activa, el nombre del equipo, la impresora y la versión para mostrarlos en el mantenimiento. La MAC es trazabilidad informativa y no se usa como autenticación.
 
 `appsettings.json` contiene solamente valores base para desarrollo. No debe almacenar códigos de enrolamiento ni tokens de equipos.
 
