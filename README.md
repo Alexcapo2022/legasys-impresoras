@@ -19,7 +19,7 @@ un código nuevo antes de reemplazar la vinculación existente. También se soli
 esta revinculación una sola vez al actualizar desde una versión que aún no guardaba
 `settings.json`.
 
-La configuración se guarda en `%LOCALAPPDATA%\Legasys\PrintBridge\settings.json`. Para una POS-80, el tamaño del driver puede aparecer como `Thermal Paper(80 x 297)`. El menú de la bandeja permite volver a configurar, imprimir una prueba y abrir los registros sin editar archivos JSON.
+La configuración se guarda en `%LOCALAPPDATA%\Legasys\PrintBridge\settings.json`. Para una POS-80, el tamaño del driver puede aparecer como `Thermal Paper(80 x 297)`. El menú de la bandeja permite volver a configurar, imprimir una prueba y abrir los registros sin editar archivos JSON. Desde la versión 1.4 el motor toma el DPI y el área imprimible real del driver al renderizar el PDF; esto evita reducir dos veces los textos de rollos térmicos. También incluye `Imprimir boleta y factura de prueba`, que genera dos comprobantes ficticios mediante la misma ruta PDF que usa Caja.
 
 El token recibido se guarda cifrado con DPAPI en `%LOCALAPPDATA%\Legasys\PrintBridge`. El servidor conserva únicamente su SHA-256. El código de enrolamiento queda inutilizado después del primer enlace.
 
